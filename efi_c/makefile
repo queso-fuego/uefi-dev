@@ -27,8 +27,8 @@ OVMF ::= QEMU_EFI_AARCH64.raw
 endif
 
 # Uncomment CC/LDFLAGS for EFI object - gcc
-#EFICC       ::= $(ARCH)-w64-mingw32-gcc
-#EFI_LDFLAGS ::= \
+EFICC       ::= $(ARCH)-w64-mingw32-gcc
+EFI_LDFLAGS ::= \
 	-nostdlib \
 	-Wl,--subsystem,10 \
 	-e efi_main 
@@ -89,10 +89,11 @@ KERNEL ::= kernel.elf    # ELF64 PIE kernel binary
 FONT ::= ter-132n.psf	# PSF2 Bitmapped Font: Terminus 16x32 ISO8859-1
 
 # Add kernel binary to new disk image
+#   for ISOs, add the --iso flag
 ADD_KERNEL = \
-	cd $(DISK_IMG_FOLDER); \
-	./$(DISK_IMG_PGM) -ae /EFI/BOOT/ ../efi_c/$(EFI_APP) \
-					  -ad ../efi_c/$(KERNEL) ../efi_c/$(FONT);
+	cd $(DISK_IMG_FOLDER); ./$(DISK_IMG_PGM) \
+	-ae /EFI/BOOT/ ../efi_c/$(EFI_APP) \
+	-ad ../efi_c/$(KERNEL) ../efi_c/$(FONT);
 
 all: $(DISK_IMG_FOLDER)/$(DISK_IMG_PGM) $(OVMF) $(EFI_APP) $(KERNEL) 
 	$(QEMU_SCRIPT)
@@ -121,8 +122,10 @@ $(EFI_APP): $(EFIOBJ)
 $(EFIOBJ): $(EFISRC)
 	$(EFICC) $(CFLAGS) -c -o $@ $<
 
+# NOTE: Newer clang versions use a "bare metal" toolchain for *-elf targets that ignores
+#   -pie and uses static linking, pass -pie directly to the linker with -Wl,-pie
 kernel.elf: $(KERNEL_SRC)
-	$(ELFCC) $(KERNEL_CFLAGS) $(KERNEL_LDFLAGS) -o $@ $<
+	$(ELFCC) $(KERNEL_CFLAGS) $(KERNEL_LDFLAGS:-pie=-Wl,-pie) -o $@ $<
 	$(ADD_KERNEL)
 
 kernel.pe: $(KERNEL_SRC)

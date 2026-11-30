@@ -14,6 +14,8 @@ qemu-system-x86_64 \
 -rtc base=localtime \
 -net none
 
+# To boot an .iso image, replace -drive ... line above with:
+#-cdrom ../UEFI-GPT-image-creator/test.iso \
 
 # For pc speaker audio, add these lines depending on your sound backend
 #   for "-audiodev <backend>":

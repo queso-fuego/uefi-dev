@@ -1749,9 +1749,14 @@ VOID *read_esp_file_to_buffer(CHAR16 *path, UINTN *file_size) {
 
 // =================================================================
 // Read a file from a given disk (from input media ID), into an
-//   output buffer. 
+//   output buffer.
 //
-// Returns: non-null pointer to allocated buffer with data, 
+// disk_lba is in units of lba_size bytes, which is the LBA size of the
+//   disk image, and may not match the media's block size; e.g. a 512
+//   byte LBA hybrid ISO image booted as a CD/DVD with 2048 byte blocks.
+//   If lba_size is 0, the media's block size is used.
+//
+// Returns: non-null pointer to allocated buffer with data,
 //  allocated with Boot Services AllocatePool(), or NULL if not 
 //  found or error. If executable input parameter is true, then 
 //  allocate EfiLoaderCode memory type, else use EfiLoaderData.
@@ -1760,7 +1765,7 @@ VOID *read_esp_file_to_buffer(CHAR16 *path, UINTN *file_size) {
 //    free allocated memory.
 // =================================================================
 EFI_PHYSICAL_ADDRESS 
-read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN data_size, UINT32 disk_mediaID, bool executable) {
+read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN lba_size, UINTN data_size, UINT32 disk_mediaID, bool executable) {
     EFI_PHYSICAL_ADDRESS buffer = 0;
     EFI_STATUS status = EFI_SUCCESS;
 
@@ -1829,9 +1834,13 @@ read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN data_size, UINT32 disk_mediaID,
     }
 
     // Use Disk IO Read to read into allocated buffer
-    status = diop->ReadDisk(diop, disk_mediaID, disk_lba * biop->Media->BlockSize, data_size, (VOID *)buffer);
-    if (EFI_ERROR(status)) 
+    if (lba_size == 0) lba_size = biop->Media->BlockSize;
+    status = diop->ReadDisk(diop, disk_mediaID, disk_lba * lba_size, data_size, (VOID *)buffer);
+    if (EFI_ERROR(status)) {
         error(status, u"Could not read Disk LBAs into buffer.\r\n");
+        bs->FreePages(buffer, pages_needed);
+        buffer = 0;     // Return NULL on error, not a buffer of invalid data
+    }
 
     done:
     if (handle_buffer) bs->FreePool(handle_buffer);   // Free allocated handle buffer
@@ -2117,8 +2126,15 @@ VOID *read_data_partition_file_to_buffer(char *in_name, bool executable, UINTN *
 
     UINTN disk_lba = atoi(str_pos);
 
+    // Get the disk image's LBA size, which DISK_LBA values are in units of; this can differ
+    //   from the boot media's block size, e.g. for a hybrid ISO image booted as a CD/DVD.
+    //   Older disk images may not have this; 0 = use the media's block size
+    UINTN lba_size = 0;
+    str_pos = stpstr(esp_file, "LBA_SIZE=");
+    if (str_pos) lba_size = atoi(str_pos);
+
     // Read disk lbas for file into buffer
-    data_file = (VOID *)read_disk_lbas_to_buffer(disk_lba, file_size, image_mediaID, executable);
+    data_file = (VOID *)read_disk_lbas_to_buffer(disk_lba, lba_size, file_size, image_mediaID, executable);
     *ret_size = file_size;
     if (!data_file) {
         error(0, u"Could not find or read data partition file '%s' to buffer\r\n", in_name);
