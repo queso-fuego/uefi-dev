@@ -1748,7 +1748,7 @@ VOID *read_esp_file_to_buffer(CHAR16 *path, UINTN *file_size) {
 }
 
 // =================================================================
-// Read a file from a given disk (from input media ID), into an
+// Read a file from a given disk (from input whole disk handle), into an
 //   output buffer.
 //
 // disk_lba is in units of lba_size bytes, which is the LBA size of the
@@ -1757,68 +1757,48 @@ VOID *read_esp_file_to_buffer(CHAR16 *path, UINTN *file_size) {
 //   If lba_size is 0, the media's block size is used.
 //
 // Returns: non-null pointer to allocated buffer with data,
-//  allocated with Boot Services AllocatePool(), or NULL if not 
+//  allocated with Boot Services AllocatePages(), or NULL if not 
 //  found or error. If executable input parameter is true, then 
 //  allocate EfiLoaderCode memory type, else use EfiLoaderData.
 //
-//  NOTE: Caller will have to use FreePool() on returned buffer to 
+//  NOTE: Caller will have to use FreePages() on returned buffer to 
 //    free allocated memory.
 // =================================================================
 EFI_PHYSICAL_ADDRESS 
-read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN lba_size, UINTN data_size, UINT32 disk_mediaID, bool executable) {
+read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN lba_size, UINTN data_size, EFI_HANDLE disk_handle, bool executable) {
     EFI_PHYSICAL_ADDRESS buffer = 0;
     EFI_STATUS status = EFI_SUCCESS;
 
-    // Loop through and get Block IO protocol for input media ID, for entire disk
-    //   NOTE: This assumes the first Block IO found with logical partition false is the entire disk
+    // Get Block IO protocol for the input disk handle, for media info
     EFI_GUID bio_guid = EFI_BLOCK_IO_PROTOCOL_GUID;
     EFI_BLOCK_IO_PROTOCOL *biop;
-    UINTN num_handles = 0;
-    EFI_HANDLE *handle_buffer = NULL;
-
-    status = bs->LocateHandleBuffer(ByProtocol, &bio_guid, NULL, &num_handles, &handle_buffer);
+    status = bs->OpenProtocol(disk_handle, 
+                              &bio_guid,
+                              (VOID **)&biop,
+                              image,
+                              NULL,
+                              EFI_OPEN_PROTOCOL_GET_PROTOCOL);
     if (EFI_ERROR(status)) {
-        error(status, u"Could not locate any Block IO Protocols.\r\n");
+        error(status, u"Could not Open Block IO protocol for disk.\r\n");
         goto done;
     }
 
-    BOOLEAN found = false;
-    UINTN i = 0;
-    for (; i < num_handles; i++) {
-        status = bs->OpenProtocol(handle_buffer[i], 
-                                  &bio_guid,
-                                  (VOID **)&biop,
-                                  image,
-                                  NULL,
-                                  EFI_OPEN_PROTOCOL_GET_PROTOCOL);
-
-        if (EFI_ERROR(status)) {
-            fprintf_c16(cerr, u"Could not Open Block IO protocol on handle %u.\r\n", i);
-            continue;
-        }
-
-        if (biop->Media->MediaId == disk_mediaID && !biop->Media->LogicalPartition) {
-            found = true;
-            break;
-        }
-    }
-
-    if (!found) {
-        error(0, u"Could not find Block IO protocol for disk with ID %u.\r\n", disk_mediaID);
+    if (!biop->Media->MediaPresent) {
+        error(EFI_NO_MEDIA, u"No media present in disk.\r\n");
         goto done;
     }
 
     // Get Disk IO Protocol on same handle as Block IO protocol
     EFI_GUID dio_guid = EFI_DISK_IO_PROTOCOL_GUID;
     EFI_DISK_IO_PROTOCOL *diop;
-    status = bs->OpenProtocol(handle_buffer[i], 
+    status = bs->OpenProtocol(disk_handle, 
                               &dio_guid,
                               (VOID **)&diop,
                               image,
                               NULL,
                               EFI_OPEN_PROTOCOL_GET_PROTOCOL);
     if (EFI_ERROR(status)) {
-        error(status, u"Could not Open Disk IO protocol on handle %u.\r\n", i);
+        error(status, u"Could not Open Disk IO protocol for disk.\r\n");
         goto done;
     }
 
@@ -1835,7 +1815,9 @@ read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN lba_size, UINTN data_size, UINT
 
     // Use Disk IO Read to read into allocated buffer
     if (lba_size == 0) lba_size = biop->Media->BlockSize;
-    status = diop->ReadDisk(diop, disk_mediaID, disk_lba * lba_size, data_size, (VOID *)buffer);
+    //   NOTE: MediaId is the current ID of the media in this device, used to detect media
+    //     changes; it is NOT a unique disk number, many/all disks may have the same value
+    status = diop->ReadDisk(diop, biop->Media->MediaId, disk_lba * lba_size, data_size, (VOID *)buffer);
     if (EFI_ERROR(status)) {
         error(status, u"Could not read Disk LBAs into buffer.\r\n");
         bs->FreePages(buffer, pages_needed);
@@ -1843,8 +1825,6 @@ read_disk_lbas_to_buffer(EFI_LBA disk_lba, UINTN lba_size, UINTN data_size, UINT
     }
 
     done:
-    if (handle_buffer) bs->FreePool(handle_buffer);   // Free allocated handle buffer
-
     return buffer;
 }
 
@@ -2028,12 +2008,76 @@ EFI_STATUS check_gop_mode(UINT32 *ret_mode, UINT32 xres, UINT32 yres) {
 }
 
 // ================================================
-// Get Media ID value for this running disk image
+// Device path node helpers
 // ================================================
-EFI_STATUS get_disk_image_mediaID(UINT32 *mediaID) {
-    EFI_STATUS status = EFI_SUCCESS;
+static inline UINT16 dp_node_len(EFI_DEVICE_PATH_PROTOCOL *node) {
+    return node->Length[0] | (node->Length[1] << 8);
+}
 
-    // Get media ID for this disk image 
+static inline EFI_DEVICE_PATH_PROTOCOL *dp_next_node(EFI_DEVICE_PATH_PROTOCOL *node) {
+    return (EFI_DEVICE_PATH_PROTOCOL *)((UINT8 *)node + dp_node_len(node));
+}
+
+static inline bool dp_is_end(EFI_DEVICE_PATH_PROTOCOL *node) {
+    return node->Type    == END_DEVICE_PATH_TYPE && 
+           node->SubType == END_ENTIRE_DEVICE_PATH_SUBTYPE;
+}
+
+// Size of device path in bytes, including the End node
+UINTN dp_size(EFI_DEVICE_PATH_PROTOCOL *node) {
+    UINTN size = 0;
+    for (; !dp_is_end(node); node = dp_next_node(node)) {
+        if (dp_node_len(node) < sizeof *node) break;    // Malformed node, avoid infinite loop
+        size += dp_node_len(node);
+    }
+    return size + sizeof *node;  
+}
+
+// ===================================================================
+// Get the device path text for a handle, e.g. "PciRoot(0x0)/..."
+//
+// Returns: allocated string, or NULL if no device path or error.
+//
+// NOTE: Caller will have to use FreePool() on returned string.
+// ===================================================================
+CHAR16 *get_device_path_text(EFI_HANDLE handle) {
+    EFI_GUID dp_guid = EFI_DEVICE_PATH_PROTOCOL_GUID;
+    EFI_DEVICE_PATH_PROTOCOL *dp = NULL;
+    EFI_STATUS status = bs->OpenProtocol(handle,
+                                         &dp_guid,
+                                         (VOID **)&dp,
+                                         image,
+                                         NULL,
+                                         EFI_OPEN_PROTOCOL_GET_PROTOCOL);
+    if (EFI_ERROR(status)) return NULL;
+
+    EFI_GUID dpttp_guid = EFI_DEVICE_PATH_TO_TEXT_PROTOCOL_GUID;
+    EFI_DEVICE_PATH_TO_TEXT_PROTOCOL *dpttp = NULL;
+    status = bs->LocateProtocol(&dpttp_guid, NULL, (VOID **)&dpttp);
+    if (EFI_ERROR(status)) return NULL;
+
+    return dpttp->ConvertDevicePathToText(dp, FALSE, FALSE);
+}
+
+// =====================================================================
+// Get the handle for the whole disk (not partition) that this running 
+//   disk image was loaded from.
+//
+// The loaded image's DeviceHandle is the ESP partition (or CD/DVD boot
+//   image), with a device path like:
+//   PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)/HD(1,GPT,<GUID>,...)
+//   \_______________ whole disk _______________/\___ partition ___/
+//
+// The parent disk's device path is the partition's device path with 
+//   the first media node (HD() or CDROM()) and after removed. This is 
+//   unique per disk, unlike Block IO Media->MediaId, which is only used
+//   to detect media changes, and is usually the same (0) for all disks.
+// =====================================================================
+EFI_STATUS get_disk_image_handle(EFI_HANDLE *disk_handle) {
+    EFI_STATUS status = EFI_SUCCESS;
+    EFI_DEVICE_PATH_PROTOCOL *disk_dp = NULL;
+
+    // Get loaded image protocol for this running image
     EFI_GUID lip_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
     EFI_LOADED_IMAGE_PROTOCOL *lip = NULL;
     status = bs->OpenProtocol(image,
@@ -2047,23 +2091,64 @@ EFI_STATUS get_disk_image_mediaID(UINT32 *mediaID) {
         goto done;
     }
 
-    // Get Block IO protocol for loaded image's device handle
-    EFI_GUID bio_guid = EFI_BLOCK_IO_PROTOCOL_GUID;
-    EFI_BLOCK_IO_PROTOCOL *biop = NULL;
+    // Get device path for the partition this image was loaded from
+    EFI_GUID dp_guid = EFI_DEVICE_PATH_PROTOCOL_GUID;
+    EFI_DEVICE_PATH_PROTOCOL *part_dp = NULL;
     status = bs->OpenProtocol(lip->DeviceHandle,
-                              &bio_guid,
-                              (VOID **)&biop,
+                              &dp_guid,
+                              (VOID **)&part_dp,
                               image,
                               NULL,
                               EFI_OPEN_PROTOCOL_GET_PROTOCOL);
     if (EFI_ERROR(status)) {
-        error(status, u"Could not open Block IO Protocol for this loaded image.\r\n");
+        error(status, u"Could not open Device Path Protocol for this loaded image.\r\n");
         goto done;
     }
 
-    *mediaID = biop->Media->MediaId;  // Media ID for this running disk image itself
+    // Copy device path, and truncate it at the first partition/CD media node
+    UINTN size = dp_size(part_dp);
+    status = bs->AllocatePool(EfiLoaderData, size, (VOID **)&disk_dp);
+    if (EFI_ERROR(status)) {
+        error(status, u"Could not allocate memory for device path.\r\n");
+        goto done;
+    }
+    memcpy(disk_dp, part_dp, size);
+
+    bool truncated = false;
+    for (EFI_DEVICE_PATH_PROTOCOL *node = disk_dp; !dp_is_end(node); node = dp_next_node(node)) {
+        if (node->Type == MEDIA_DEVICE_PATH && 
+            (node->SubType == MEDIA_HARDDRIVE_DP || node->SubType == MEDIA_CDROM_DP)) {
+            node->Type      = END_DEVICE_PATH_TYPE;
+            node->SubType   = END_ENTIRE_DEVICE_PATH_SUBTYPE;
+            node->Length[0] = sizeof *node;
+            node->Length[1] = 0;
+            truncated = true;
+            break;
+        }
+    }
+
+    if (!truncated) {
+        // No partition node; image was loaded from a whole (unpartitioned) disk/media
+        *disk_handle = lip->DeviceHandle;
+        goto done;
+    }
+
+    // Find the handle with the whole disk device path; this advances the input 
+    //   device path pointer, so use a copy of the pointer
+    EFI_GUID bio_guid = EFI_BLOCK_IO_PROTOCOL_GUID;
+    EFI_DEVICE_PATH_PROTOCOL *remaining_dp = disk_dp;
+    status = bs->LocateDevicePath(&bio_guid, &remaining_dp, disk_handle);
+    if (!EFI_ERROR(status) && !dp_is_end(remaining_dp)) {
+        // Only matched a parent of the disk, not the disk itself
+        status = EFI_NOT_FOUND;
+    }
+    if (EFI_ERROR(status)) {
+        error(status, u"Could not find Block IO for this loaded image's disk.\r\n");
+        goto done;
+    }
 
     done:
+    if (disk_dp) bs->FreePool(disk_dp);
     return status;
 }
 
@@ -2086,11 +2171,11 @@ VOID *read_data_partition_file_to_buffer(char *in_name, bool executable, UINTN *
     VOID *data_file = NULL;
     EFI_STATUS status = EFI_SUCCESS;
 
-    // Get media ID (disk number for Block IO protocol Media) for this running disk image
-    UINT32 image_mediaID = 0;
-    status = get_disk_image_mediaID(&image_mediaID);
+    // Get whole disk handle for this running disk image
+    EFI_HANDLE image_disk_handle = NULL;
+    status = get_disk_image_handle(&image_disk_handle);
     if (EFI_ERROR(status)) {
-        error(status, u"Could not find or get MediaID value for disk image\r\n");
+        error(status, u"Could not find disk handle for disk image\r\n");
         goto cleanup;
     }
 
@@ -2134,7 +2219,7 @@ VOID *read_data_partition_file_to_buffer(char *in_name, bool executable, UINTN *
     if (str_pos) lba_size = atoi(str_pos);
 
     // Read disk lbas for file into buffer
-    data_file = (VOID *)read_disk_lbas_to_buffer(disk_lba, lba_size, file_size, image_mediaID, executable);
+    data_file = (VOID *)read_disk_lbas_to_buffer(disk_lba, lba_size, file_size, image_disk_handle, executable);
     *ret_size = file_size;
     if (!data_file) {
         error(0, u"Could not find or read data partition file '%s' to buffer\r\n", in_name);

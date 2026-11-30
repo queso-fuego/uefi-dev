@@ -197,6 +197,7 @@ typedef UINT64 EFI_VIRTUAL_ADDRESS;
 #define EFI_UNSUPPORTED      ENCODE_ERROR(3)
 #define EFI_BUFFER_TOO_SMALL ENCODE_ERROR(5)
 #define EFI_DEVICE_ERROR     ENCODE_ERROR(7)
+#define EFI_NO_MEDIA         ENCODE_ERROR(12)
 #define EFI_NOT_FOUND        ENCODE_ERROR(14)
 #define EFI_CRC_ERROR        ENCODE_ERROR(27)
 
@@ -205,6 +206,7 @@ const CHAR16 *EFI_ERROR_STRINGS[MAX_EFI_ERROR] = {
     [3]  = u"EFI_UNSUPPORTED",
     [5]  = u"EFI_BUFFER_TOO_SMALL",
     [7]  = u"EFI_DEVICE_ERROR",
+    [12] = u"EFI_NO_MEDIA",
     [14] = u"EFI_NOT_FOUND",
     [27] = u"EFI_CRC_ERROR",
 };
@@ -1231,6 +1233,22 @@ typedef struct _EFI_DEVICE_PATH_PROTOCOL {
     UINT8 Length[2];
 } EFI_DEVICE_PATH_PROTOCOL;
 
+// Device path node types/subtypes: UEFI Spec 2.10 Errata A section 10.3
+#define MEDIA_DEVICE_PATH              0x04
+#define MEDIA_HARDDRIVE_DP             0x01
+#define MEDIA_CDROM_DP                 0x02
+#define END_DEVICE_PATH_TYPE           0x7F
+#define END_ENTIRE_DEVICE_PATH_SUBTYPE 0xFF
+
+// EFI_LOCATE_DEVICE_PATH: UEFI Spec 2.10 Errata A section 7.3.7
+typedef
+EFI_STATUS
+(EFIAPI *EFI_LOCATE_DEVICE_PATH) (
+    IN EFI_GUID                     *Protocol,
+    IN OUT EFI_DEVICE_PATH_PROTOCOL **DevicePath,
+    OUT EFI_HANDLE                  *Device
+);
+
 // EFI_CONNECT_CONTROLLER: UEFI Spec 2.10 Errata A section 7.3.12
 typedef
 EFI_STATUS
@@ -1844,7 +1862,7 @@ typedef struct {
     VOID* Reserved;
     void* RegisterProtocolNotify;
     void* LocateHandle;
-    void* LocateDevicePath;
+    EFI_LOCATE_DEVICE_PATH LocateDevicePath;
     void* InstallConfigurationTable;
 
     //

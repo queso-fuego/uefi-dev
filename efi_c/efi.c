@@ -1058,6 +1058,29 @@ EFI_STATUS read_esp_files(void) {
 }
 
 // ======================================================================
+// Pause and clear the screen if printing the next rows_needed rows would
+//   scroll text off the top of the screen. For multi-line output entries
+//   e.g. long device paths, check before printing instead of after.
+// ======================================================================
+void pause_if_rows_needed(UINTN rows_needed) {
+    // Leave 1 row for the "Press any key" line itself
+    if (cout->Mode->CursorRow > 0 && 
+        cout->Mode->CursorRow + rows_needed >= (UINTN)text_rows-1) {
+        printf_c16(u"Press any key to continue...\r\n");
+        get_key();
+        cout->ClearScreen(cout);
+    }
+}
+
+// ======================================================================
+// Rows needed to print a string of len characters, including line wrapping
+// ======================================================================
+UINTN rows_for_text(UINTN len) {
+    if (text_cols <= 0) return 1;
+    return len == 0 ? 1 : (len + text_cols-1) / text_cols;
+}
+
+// ======================================================================
 // Print Block IO Partitions using Block IO and Parition Info Protocols
 // ======================================================================
 EFI_STATUS print_block_io_partitions(void) {
@@ -1070,11 +1093,11 @@ EFI_STATUS print_block_io_partitions(void) {
     UINTN num_handles = 0;
     EFI_HANDLE *handle_buffer = NULL;
 
-    // Get media ID for this disk image first, to compare to others in output
-    UINT32 this_image_media_id = 0;
-    status = get_disk_image_mediaID(&this_image_media_id);
+    // Get whole disk handle for this disk image first, to compare to others in output
+    EFI_HANDLE disk_image_handle = NULL;
+    status = get_disk_image_handle(&disk_image_handle);
     if (EFI_ERROR(status)) {
-        error(status, u"Could not get disk image media ID.\r\n");
+        error(status, u"Could not get disk image disk handle.\r\n");
         return status;
     }
 
@@ -1085,7 +1108,6 @@ EFI_STATUS print_block_io_partitions(void) {
         return status;
     }
 
-    UINT32 last_media_id = -1;  // Keep track of currently opened Media info
     for (UINTN i = 0; i < num_handles; i++) {
         status = bs->OpenProtocol(handle_buffer[i], 
                                   &bio_guid,
@@ -1099,22 +1121,31 @@ EFI_STATUS print_block_io_partitions(void) {
             continue;
         }
 
-        // Print Block IO Media Info for this Disk/partition
-        if (last_media_id != biop->Media->MediaId) {
-            last_media_id = biop->Media->MediaId;   
-            printf_c16(u"Media ID: %u %s\r\n", 
-                   last_media_id, 
-                   (last_media_id == this_image_media_id ? u"(Disk Image)" : u""));
-        }
-
         if (biop->Media->LastBlock == 0) {
             // Only really care about partitions/disks above 1 block in size
             continue;
         }
 
-        printf_c16(u"Rmv: %s, Pr: %s, LglPrt: %s, RdOnly: %s, Wrt$: %s\r\n"
+        // Print device path to identify this Disk/partition; Media IDs are not 
+        //   unique per disk and can't be used to tell them apart
+        CHAR16 *dp_text = get_device_path_text(handle_buffer[i]);
+
+        // Pause first if this entry would scroll off the screen:
+        //   "Handle # (Disk Image): " + device path, + 5 lines of media info/type/blank line
+        UINTN dp_len = 24 + (dp_text ? strlen_c16(dp_text) : 16);
+        pause_if_rows_needed(rows_for_text(dp_len) + 5);
+
+        printf_c16(u"Handle %u%s: %s\r\n", 
+                   i,
+                   handle_buffer[i] == disk_image_handle ? u" (Disk Image)" : u"",
+                   dp_text ? dp_text : u"<No Device Path>");
+        if (dp_text) bs->FreePool(dp_text);
+
+        // Print Block IO Media Info for this Disk/partition
+        printf_c16(u"MdaID: %u, Rmv: %s, Pr: %s, LglPrt: %s, RdOnly: %s, Wrt$: %s\r\n"
                u"BlkSz: %u, IoAln: %u, LstBlk: %u, LwLBA: %u, LglBlkPerPhys: %u\r\n"
                u"OptTrnLenGran: %u\r\n",
+               biop->Media->MediaId,
                biop->Media->RemovableMedia   ? u"Y" : u"N",
                biop->Media->MediaPresent     ? u"Y" : u"N",
                biop->Media->LogicalPartition ? u"Y" : u"N",
@@ -1162,6 +1193,8 @@ EFI_STATUS print_block_io_partitions(void) {
 
         printf_c16(u"\r\n");    // Separate each block of text visually 
     }
+
+    bs->FreePool(handle_buffer);
 
     printf_c16(u"Press any key to go back..\r\n");
     get_key();
@@ -2241,7 +2274,7 @@ EFI_STATUS install_to_disk(void) {
 }
 
 // ===================================================
-// Write disk image to other disk (blockIO media ID)
+// Write disk image to other disk (whole disk Block IO)
 // ===================================================
 EFI_STATUS write_to_another_disk(void) { 
     EFI_STATUS status = EFI_SUCCESS;
@@ -2253,11 +2286,22 @@ EFI_STATUS write_to_another_disk(void) {
 
     cout->ClearScreen(cout);
 
-    // Get media ID for this disk image first, to compare to others in output
-    UINT32 disk_image_media_id = 0;
-    status = get_disk_image_mediaID(&disk_image_media_id);
+    // Get whole disk handle & Block IO for this disk image first, to compare to others in output
+    EFI_HANDLE disk_image_handle = NULL;
+    status = get_disk_image_handle(&disk_image_handle);
     if (EFI_ERROR(status)) {
-        error(status, u"Could not get Disk Image Media ID.\r\n");
+        error(status, u"Could not get Disk Image disk handle.\r\n");
+        return status;
+    }
+
+    status = bs->OpenProtocol(disk_image_handle, 
+                              &bio_guid,
+                              (VOID **)&disk_image_bio,
+                              image,
+                              NULL,
+                              EFI_OPEN_PROTOCOL_GET_PROTOCOL);  
+    if (EFI_ERROR(status)) {
+        error(status, u"Could not Get Block IO protocol for Disk Image disk.\r\n");
         return status;
     }
 
@@ -2274,6 +2318,7 @@ EFI_STATUS write_to_another_disk(void) {
     char *str_pos = strstr(file_buffer, "DISK_SIZE=");
     if (!str_pos) {
         error(0, u"Could not find disk image size in FILE.TXT\r\n");
+        bs->FreePool(file_buffer);
         return 1;
     }
 
@@ -2283,6 +2328,11 @@ EFI_STATUS write_to_another_disk(void) {
     // Free file buffer when done
     bs->FreePool(file_buffer);
 
+    printf_c16(u"Disk image size: %llu/%llu MiB/%llu GiB\r\n\r\n",
+           disk_image_size, 
+           disk_image_size / (1024 * 1024), 
+           disk_image_size / (1024 * 1024 * 1024));
+
     // Loop through and print all full disk Block IO protocol Media 
     status = bs->LocateHandleBuffer(ByProtocol, &bio_guid, NULL, &num_handles, &handle_buffer);
     if (EFI_ERROR(status)) {
@@ -2290,7 +2340,17 @@ EFI_STATUS write_to_another_disk(void) {
         return status;
     }
 
-    UINT32 last_media_id = -1;  // Keep track of currently opened Media info
+    // Save handles of disks that can be written to, the user chooses one by its 
+    //   number in this list; Media IDs are not unique per disk and can't be used
+    EFI_HANDLE *disk_handles = NULL;
+    status = bs->AllocatePool(EfiLoaderData, num_handles * sizeof *disk_handles, (VOID **)&disk_handles);
+    if (EFI_ERROR(status)) {
+        error(status, u"Could not allocate memory for disk handles.\r\n");
+        bs->FreePool(handle_buffer);
+        return status;
+    }
+    UINTN num_disks = 0;
+
     for (UINTN i = 0; i < num_handles; i++) {
         status = bs->OpenProtocol(handle_buffer[i], 
                                   &bio_guid,
@@ -2312,62 +2372,78 @@ EFI_STATUS write_to_another_disk(void) {
             continue;
         }
 
-        // Print Block IO Media Info for this Disk/partition
-        if (last_media_id != biop->Media->MediaId) {
-            last_media_id = biop->Media->MediaId;   
-            printf_c16(u"Media ID: %u %s\r\n", 
-                   last_media_id, 
-                   (last_media_id == disk_image_media_id ? u"(Disk Image)" : u""));
+        disk_handles[num_disks++] = handle_buffer[i];
 
-            if (last_media_id == disk_image_media_id) 
-                disk_image_bio = biop; // Save for later
-        }
+        // Print number and device path for this disk
+        CHAR16 *dp_text = get_device_path_text(handle_buffer[i]);
+
+        // Pause first if this entry would scroll off the screen:
+        //   "[#] (Disk Image) " + device path, + size line and blank line
+        UINTN dp_len = 18 + (dp_text ? strlen_c16(dp_text) : 16);
+        pause_if_rows_needed(rows_for_text(dp_len) + 2);
+
+        printf_c16(u"[%u]%s %s\r\n", 
+                   num_disks, 
+                   handle_buffer[i] == disk_image_handle ? u" (Disk Image)" : u"",
+                   dp_text ? dp_text : u"<No Device Path>");
+        if (dp_text) bs->FreePool(dp_text);
 
         // Get disk size in bytes, add 1 block for 0-based indexing fun
         UINTN size = (biop->Media->LastBlock+1) * biop->Media->BlockSize; 
 
-        printf_c16(u"Rmv: %s, Size: %llu/%llu MiB/%llu GiB\r\n",
+        printf_c16(u"Rmv: %s, Size: %llu/%llu MiB/%llu GiB\r\n\r\n",
                biop->Media->RemovableMedia ? u"Yes" : u"No",
                size, size / (1024 * 1024), size / (1024 * 1024 * 1024));
-
-        if (biop->Media->MediaId == disk_image_media_id) {
-            printf_c16(u"Disk image size: %llu/%llu MiB/%llu GiB\r\n",
-                   disk_image_size, 
-                   disk_image_size / (1024 * 1024), 
-                   disk_image_size / (1024 * 1024 * 1024));
-        }
-        printf_c16(u"\r\n");
     }
 
-    // Take in a number from the user for the media to write the disk image to
-    printf_c16(u"Input Media ID number to write to and press enter: ");
-    UINTN chosen_media = 0;
-    get_num(&chosen_media, 10);
+    bs->FreePool(handle_buffer);
+
+    if (num_disks == 0) {
+        bs->FreePool(disk_handles);
+        error(0, u"No writable disks found.\r\n");
+        return 1;
+    }
+
+    // Take in a number from the user for the disk to write the disk image to
+    printf_c16(u"Input disk number to write to (0 to cancel) and press enter: ");
+    UINTN chosen_disk = 0;
+    get_num(&chosen_disk, 10);
     printf_c16(u"\r\n");
 
-    // Get Block IO for chosen disk media
-    bool found = false;
-    for (UINTN i = 0; i < num_handles; i++) {
-        status = bs->OpenProtocol(handle_buffer[i], 
-                                  &bio_guid,
-                                  (VOID **)&biop,
-                                  image,
-                                  NULL,
-                                  EFI_OPEN_PROTOCOL_GET_PROTOCOL);  // Don't have to use CloseProtocol()
-        if (EFI_ERROR(status)) {
-            error(status, u"Could not Get Block IO protocol on handle %u.\r\n", i);
-            continue;
-        }
-
-        if (biop->Media->MediaId == chosen_media) {
-            chosen_disk_bio = biop;
-            found = true;
-            break;
-        }
+    if (chosen_disk == 0) {
+        bs->FreePool(disk_handles);
+        return EFI_SUCCESS;
     }
 
-    if (!found) {
-        error(0, u"Could not find media with ID %u\r\n", chosen_media);
+    if (chosen_disk > num_disks) {
+        bs->FreePool(disk_handles);
+        error(0, u"Invalid disk number %u\r\n", chosen_disk);
+        return 1;
+    }
+
+    EFI_HANDLE chosen_disk_handle = disk_handles[chosen_disk-1];
+    bs->FreePool(disk_handles);
+
+    if (chosen_disk_handle == disk_image_handle) {
+        error(0, u"Can not write disk image to its own disk.\r\n");
+        return 1;
+    }
+
+    // Get Block IO for chosen disk
+    status = bs->OpenProtocol(chosen_disk_handle, 
+                              &bio_guid,
+                              (VOID **)&chosen_disk_bio,
+                              image,
+                              NULL,
+                              EFI_OPEN_PROTOCOL_GET_PROTOCOL);  
+    if (EFI_ERROR(status)) {
+        error(status, u"Could not Get Block IO protocol for chosen disk.\r\n");
+        return status;
+    }
+
+    UINTN chosen_disk_size = (chosen_disk_bio->Media->LastBlock+1) * chosen_disk_bio->Media->BlockSize;
+    if (chosen_disk_size < disk_image_size) {
+        error(0, u"Chosen disk is too small for disk image.\r\n");
         return 1;
     }
 
@@ -2399,7 +2475,7 @@ EFI_STATUS write_to_another_disk(void) {
     // Read Blocks from disk image media to buffer
     printf_c16(u"Reading %u blocks from disk image disk to buffer...\r\n", from_blocks);
     status = disk_image_bio->ReadBlocks(disk_image_bio,
-                                        disk_image_media_id,
+                                        disk_image_bio->Media->MediaId,
                                         0,
                                         from_blocks * from_block_size,
                                         image_buffer);
@@ -2411,7 +2487,7 @@ EFI_STATUS write_to_another_disk(void) {
     // Write Blocks from buffer to chosen media disk 
     printf_c16(u"Writing %u blocks from buffer to chosen disk...\r\n", to_blocks);
     status = chosen_disk_bio->WriteBlocks(chosen_disk_bio,
-                                          chosen_media,
+                                          chosen_disk_bio->Media->MediaId,
                                           0,
                                           to_blocks * to_block_size,
                                           image_buffer);
