@@ -676,7 +676,7 @@ add_int_to_buf_c16(UINTN number, UINT8 base, BOOLEAN signed_num, UINTN min_digit
 // ========================================================================
 // (CHAR16) Fill formatted string buffer with printf() format conversions
 // ========================================================================
-bool format_string_c16(CHAR16 *buf, CHAR16 *fmt, va_list args) {
+bool format_string_c16(CHAR16 *buf, const CHAR16 *fmt, va_list args) {
     bool result = true;
     CHAR16 charstr[2] = {0};    
     UINTN buf_idx = 0;
@@ -1002,7 +1002,7 @@ bool format_string_c16(CHAR16 *buf, CHAR16 *fmt, va_list args) {
 // ==================================================================================
 // (CHAR16) Print formatted strings to a file stream, using a va_list for arguments
 // ==================================================================================
-bool vfprintf_c16(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, CHAR16 *fmt, va_list args) {
+bool vfprintf_c16(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, const CHAR16 *fmt, va_list args) {
     CHAR16 buf[1024];   // Format string buffer for % strings
     if (!format_string_c16(buf, fmt, args)) 
         return false;
@@ -1013,7 +1013,7 @@ bool vfprintf_c16(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, CHAR16 *fmt, va_list 
 // ============================================
 // (CHAR16) Print formatted strings to stdout
 // ============================================
-bool printf_c16(CHAR16 *fmt, ...) {
+bool printf_c16(const CHAR16 *fmt, ...) {
     va_list args;
     va_start(args, fmt);
     return vfprintf_c16(cout, fmt, args);
@@ -1022,7 +1022,7 @@ bool printf_c16(CHAR16 *fmt, ...) {
 // ===================================================
 // (CHAR16) Print formatted strings to a file stream
 // ===================================================
-bool fprintf_c16(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, CHAR16 *fmt, ...) {
+bool fprintf_c16(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, const CHAR16 *fmt, ...) {
     va_list args;
     va_start(args, fmt);
     return vfprintf_c16(stream, fmt, args);
@@ -1031,7 +1031,7 @@ bool fprintf_c16(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, CHAR16 *fmt, ...) {
 // ==============================================
 // (CHAR16) Print formatted strings to a string
 // ==============================================
-bool sprintf_c16(CHAR16 *s, CHAR16 *fmt, ...) {
+bool sprintf_c16(CHAR16 *s, const CHAR16 *fmt, ...) {
     va_list args;
     va_start(args, fmt);
     return format_string_c16(s, fmt, args);
@@ -1086,7 +1086,7 @@ add_int_to_buf(UINTN number, UINT8 base, BOOLEAN signed_num, UINTN min_digits, c
 // ========================================================================
 // (ASCII) Fill formatted string buffer with printf() format conversions
 // ========================================================================
-bool format_string(char *buf, char *fmt, va_list args) {
+bool format_string(char *buf, const char *fmt, va_list args) {
     bool result = true;
     char charstr[2] = {0};    
     UINTN buf_idx = 0;
@@ -1410,10 +1410,112 @@ bool format_string(char *buf, char *fmt, va_list args) {
 // =============================================
 // (ASCII) Print formatted strings to a string
 // =============================================
-bool sprintf(char *s, char *fmt, ...) {
+bool sprintf_c(char *s, const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
     return format_string(s, fmt, args);
+}
+
+// ================================================================================
+// (ASCII) Print formatted strings to a file stream, using a va_list for arguments
+//   The formatted ASCII string is widened to CHAR16 for the EFI text output.
+// ================================================================================
+bool vfprintf_c(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, const char *fmt, va_list args) {
+    char buf[1024];     // Format string buffer for % strings
+    if (!format_string(buf, fmt, args)) 
+        return false;
+
+    CHAR16 buf_c16[1024];
+    UINTN i = 0;
+    for (; buf[i] && i < ARRAY_SIZE(buf_c16)-1; i++) 
+        buf_c16[i] = (UINT8)buf[i];     // ASCII/Latin-1 -> UCS-2
+    buf_c16[i] = u'\0';
+
+    return !EFI_ERROR(stream->OutputString(stream, buf_c16));
+}
+
+// ==========================================
+// (ASCII) Print formatted strings to stdout
+// ==========================================
+bool printf_c(const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    return vfprintf_c(cout, fmt, args);
+}
+
+// =================================================
+// (ASCII) Print formatted strings to a file stream
+// =================================================
+bool fprintf_c(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *stream, const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    return vfprintf_c(stream, fmt, args);
+}
+
+// ==============================================================================
+// Type generic printf() family: calls the ASCII (char) or CHAR16 version of 
+//   each function, depending on the type of the format string, or for sprintf()
+//   the type of the output buffer. 
+//   e.g. printf("%d", x) calls printf_c(), printf(u"%d", x) calls printf_c16()
+//
+// FIRST_ARG() gets the format string from __VA_ARGS__, which works for calls 
+//   with or without additional arguments after the format string.
+// ==============================================================================
+#define FIRST_ARG(...)      FIRST_ARG_(__VA_ARGS__, 0)
+#define FIRST_ARG_(a, ...)  a
+
+#define printf(...)                     \
+    _Generic(FIRST_ARG(__VA_ARGS__),    \
+        char *:         printf_c,       \
+        const char *:   printf_c,       \
+        CHAR16 *:       printf_c16,     \
+        const CHAR16 *: printf_c16      \
+    )(__VA_ARGS__)
+
+#define fprintf(stream, ...)            \
+    _Generic(FIRST_ARG(__VA_ARGS__),    \
+        char *:         fprintf_c,      \
+        const char *:   fprintf_c,      \
+        CHAR16 *:       fprintf_c16,    \
+        const CHAR16 *: fprintf_c16     \
+    )(stream, __VA_ARGS__)
+
+#define vfprintf(stream, fmt, args)     \
+    _Generic((fmt),                     \
+        char *:         vfprintf_c,     \
+        const char *:   vfprintf_c,     \
+        CHAR16 *:       vfprintf_c16,   \
+        const CHAR16 *: vfprintf_c16    \
+    )(stream, fmt, args)
+
+#define sprintf(buf, ...)               \
+    _Generic((buf),                     \
+        char *:         sprintf_c,      \
+        CHAR16 *:       sprintf_c16     \
+    )(buf, __VA_ARGS__)
+
+// ======================================================================
+// Pause and clear the screen if printing the next rows_needed rows would
+//   scroll text off the top of the screen. For single line output, call
+//   with 1 after each line; for multi-line output entries e.g. long 
+//   device paths, call before printing with the number of rows needed.
+// ======================================================================
+void pause_if_rows_needed(UINTN rows_needed) {
+    // Leave 1 row for the "Press any key" line itself
+    if (cout->Mode->CursorRow > 0 && 
+        cout->Mode->CursorRow + rows_needed >= (UINTN)text_rows-1) {
+        printf(u"Press any key to continue...\r\n");
+        get_key();
+        cout->ClearScreen(cout);
+    }
+}
+
+// ======================================================================
+// Rows needed to print a string of len characters, including line wrapping
+// ======================================================================
+UINTN rows_for_text(UINTN len) {
+    if (text_cols <= 0) return 1;
+    return len == 0 ? 1 : (len + text_cols-1) / text_cols;
 }
 
 // =======================================================================
@@ -1421,15 +1523,15 @@ bool sprintf(char *s, char *fmt, ...) {
 //   so they can acknowledge the error and it doesn't go on immediately.
 // =======================================================================
 bool error(char *file, int line, const char *func, EFI_STATUS status, CHAR16 *fmt, ...) {
-    printf_c16(u"\r\nERROR: FILE %hhs, LINE %d, FUNCTION %hhs\r\n", file, line, func);
+    printf(u"\r\nERROR: FILE %hhs, LINE %d, FUNCTION %hhs\r\n", file, line, func);
 
     // Print error code & string if applicable
     if (status > 0 && status - TOP_BIT < MAX_EFI_ERROR)
-        printf_c16(u"STATUS: %#llx (%s)\r\n", status, EFI_ERROR_STRINGS[status-TOP_BIT]);
+        printf(u"STATUS: %#llx (%s)\r\n", status, EFI_ERROR_STRINGS[status-TOP_BIT]);
 
     va_list args;
     va_start(args, fmt);
-    bool result = vfprintf_c16(cerr, fmt, args); // Printf the error message to stderr
+    bool result = vfprintf(cerr, fmt, args); // Printf the error message to stderr
     va_end(args);
 
     get_key();  // User will respond with input before going on
@@ -1453,25 +1555,25 @@ BOOLEAN get_num(UINTN *number, UINT8 base) {
 
         // Backspace
         if (key.UnicodeChar == u'\b' && pos > 0) {
-            printf_c16(u"\b"); 
+            printf(u"\b"); 
             pos--;
             *number /= base;    // Remove last digit
         }
 
         if (isdigit_c16(key.UnicodeChar)) {
             *number = (*number * base) + (key.UnicodeChar - u'0');
-            printf_c16(u"%c", key.UnicodeChar);
+            printf(u"%c", key.UnicodeChar);
             pos++;
 
         } else if (base == 16) {
             if (key.UnicodeChar >= u'a' && key.UnicodeChar <= u'f') {
                 *number = (*number * base) + (key.UnicodeChar - u'a' + 10);
-                printf_c16(u"%c", key.UnicodeChar);
+                printf(u"%c", key.UnicodeChar);
                 pos++;
 
             } else if (key.UnicodeChar >= u'A' && key.UnicodeChar <= u'F') {
                 *number = (*number * base) + (key.UnicodeChar - u'A' + 10);
-                printf_c16(u"%c", key.UnicodeChar);
+                printf(u"%c", key.UnicodeChar);
                 pos++;
             }
         }
@@ -1485,7 +1587,7 @@ BOOLEAN get_num(UINTN *number, UINT8 base) {
 // ====================
 void print_guid(EFI_GUID guid) { 
     UINT8 *p = (UINT8 *)&guid;
-    printf_c16(u"{%x,%x,%x,%x,%x,{%x,%x,%x,%x,%x,%x}}\r\n",
+    printf(u"{%x,%x,%x,%x,%x,{%x,%x,%x,%x,%x,%x}}\r\n",
             *(UINT32 *)&p[0], *(UINT16 *)&p[4], *(UINT16 *)&p[6], 
             (UINTN)p[8], (UINTN)p[9], (UINTN)p[10], (UINTN)p[11], (UINTN)p[12], (UINTN)p[13], 
             (UINTN)p[14], (UINTN)p[15]);
@@ -1495,7 +1597,7 @@ void print_guid(EFI_GUID guid) {
 // Print an ACPI table header
 // ============================
 void print_acpi_table_header(ACPI_TABLE_HEADER header) { 
-    printf_c16(u"Signature: %.4hhs\r\n"
+    printf(u"Signature: %.4hhs\r\n"
            u"Length: %u\r\n"
            u"Revision: %#x\r\n"
            u"Checksum: %u\r\n"
@@ -1523,7 +1625,7 @@ void print_elf_info(VOID *elf_buffer) {
     ELF_Header_64 *ehdr = elf_buffer;
 
     // ELF header info
-    printf_c16(u"Type: %u, Machine: %x, Entry Point: %#llx\r\n"
+    printf(u"Type: %u, Machine: %x, Entry Point: %#llx\r\n"
            u"Pgm headers offset: %u, Elf Header Size: %u\r\n"
            u"Pgm entry size: %u, # of Pgm headers: %u\r\n",
            ehdr->e_type, ehdr->e_machine, ehdr->e_entry,
@@ -1531,7 +1633,7 @@ void print_elf_info(VOID *elf_buffer) {
            ehdr->e_phentsize, ehdr->e_phnum);
     
     ELF_Program_Header_64 *phdr = (ELF_Program_Header_64 *)((UINT8 *)ehdr + ehdr->e_phoff);
-    printf_c16(u"\r\nLoadable Program Headers:\r\n");
+    printf(u"\r\nLoadable Program Headers:\r\n");
 
     UINTN max_alignment = PAGE_SIZE;    
     UINTN mem_min = UINT64_MAX, mem_max = 0;
@@ -1539,7 +1641,7 @@ void print_elf_info(VOID *elf_buffer) {
         // Only interested in loadable program headers
         if (phdr->p_type != PT_LOAD) continue;
 
-        printf_c16(u"%u: Offset: %x, Vaddr: %x, Paddr: %x, FileSize: %x\r\n"
+        printf(u"%u: Offset: %x, Vaddr: %x, Paddr: %x, FileSize: %x\r\n"
                u"    MemSize: %x, Alignment: %x\r\n",
                (UINTN)i, phdr->p_offset, phdr->p_vaddr, phdr->p_paddr,
                phdr->p_filesz, phdr->p_memsz, phdr->p_align);
@@ -1559,15 +1661,11 @@ void print_elf_info(VOID *elf_buffer) {
         if (hdr_begin < mem_min) mem_min = hdr_begin;
         if (hdr_end   > mem_max) mem_max = hdr_end;
 
-        if (cout->Mode->CursorRow >= text_rows-2) {
-            printf_c16(u"\r\nPress any key to continue...\r\n");
-            get_key();
-            cout->ClearScreen(cout);
-        }
+        pause_if_rows_needed(1);
     }
 
     UINTN max_memory_needed = mem_max - mem_min;   
-    printf_c16(u"\r\nMemory needed for file: %#llx bytes\r\n", max_memory_needed);
+    printf(u"\r\nMemory needed for file: %#llx bytes\r\n", max_memory_needed);
 }
 
 // =============================================================
@@ -1579,12 +1677,12 @@ void print_pe_info(VOID *pe_buffer) {
     UINT32 pe_sig_pos = *(UINT32 *)((UINT8 *)pe_buffer + pe_sig_offset);
     UINT8 *pe_sig = (UINT8 *)pe_buffer + pe_sig_pos;
 
-    printf_c16(u"Signature: [%hhx][%hhx][%hhx][%hhx] ",
+    printf(u"Signature: [%hhx][%hhx][%hhx][%hhx] ",
            pe_sig[0], pe_sig[1], pe_sig[2], pe_sig[3]);
 
     // COFF header
     PE_Coff_File_Header_64 *coff_hdr = (PE_Coff_File_Header_64 *)(pe_sig + 4);
-    printf_c16(u"Coff Header:\r\n"
+    printf(u"Coff Header:\r\n"
            u"Machine: %x, # of sections: %u, Size of Opt Hdr: %x\r\n"
            u"Characteristics: %x\r\n",
            coff_hdr->Machine, coff_hdr->NumberOfSections, coff_hdr->SizeOfOptionalHeader,
@@ -1593,7 +1691,7 @@ void print_pe_info(VOID *pe_buffer) {
     // Optional header - right after COFF header
     PE_Optional_Header_64 *opt_hdr = (PE_Optional_Header_64 *)(coff_hdr + 1);
 
-    printf_c16(u"\r\nOptional Header:\r\n"
+    printf(u"\r\nOptional Header:\r\n"
            u"Magic: %x, Entry Point: %#llx\r\n" 
            u"Sect Align: %x, File Align: %x, Size of Image: %x\r\n"
            u"Subsystem: %x, DLL Characteristics: %x\r\n",
@@ -1605,28 +1703,24 @@ void print_pe_info(VOID *pe_buffer) {
     PE_Section_Header_64 *shdr = 
         (PE_Section_Header_64 *)((UINT8 *)opt_hdr + coff_hdr->SizeOfOptionalHeader);
 
-    printf_c16(u"\r\nSection Headers:\r\n");
+    printf(u"\r\nSection Headers:\r\n");
     for (UINT16 i = 0; i < coff_hdr->NumberOfSections; i++, shdr++) {
-        printf_c16(u"Name: ");
+        printf(u"Name: ");
         char *pos = (char *)&shdr->Name;
         for (UINT8 j = 0; j < 8; j++) {
             CHAR16 str[2];
             str[0] = *pos;
             str[1] = u'\0';
             if (*pos == '\0') break;
-            printf_c16(u"%s", str);
+            printf(u"%s", str);
             pos++;
         }
 
-        printf_c16(u" VSize: %x, Vaddr: %x, DataSize: %x, DataPtr: %x\r\n",
+        printf(u" VSize: %x, Vaddr: %x, DataSize: %x, DataPtr: %x\r\n",
                shdr->VirtualSize, shdr->VirtualAddress, 
                shdr->SizeOfRawData, shdr->PointerToRawData);
 
-        if (cout->Mode->CursorRow >= text_rows-2) {
-            printf_c16(u"\r\nPress any key to continue...\r\n");
-            get_key();
-            cout->ClearScreen(cout);
-        }
+        pause_if_rows_needed(1);
     }
 }
 

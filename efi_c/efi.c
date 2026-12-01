@@ -85,7 +85,7 @@ EFI_STATUS set_text_mode(void) {
         UINTN max_cols = 0, max_rows = 0;
         cout->QueryMode(cout, cout->Mode->Mode, &max_cols, &max_rows);
 
-        printf_c16(u"Text mode information:\r\n"
+        printf(u"Text mode information:\r\n"
                    u"Max Mode: %d\r\n"
                    u"Current Mode: %d\r\n"
                    u"Attribute: %x\r\n" 
@@ -103,13 +103,13 @@ EFI_STATUS set_text_mode(void) {
                    max_cols,
                    max_rows);
 
-        printf_c16(u"Available text modes:\r\n");
+        printf(u"Available text modes:\r\n");
 
         UINTN menu_top = cout->Mode->CursorRow;
 
         // Print keybinds at bottom of screen
         cout->SetCursorPosition(cout, 0, max_rows-3);
-        printf_c16(u"Up/Down Arrow = Move Cursor\r\n"
+        printf(u"Up/Down Arrow = Move Cursor\r\n"
                u"Enter = Select\r\n"
                u"Escape = Go Back");
 
@@ -137,13 +137,13 @@ EFI_STATUS set_text_mode(void) {
         // Highlight top menu row to start off
         cout->SetCursorPosition(cout, 0, menu_top);
         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-        printf_c16(u"Mode %d: %llux%llu", 
+        printf(u"Mode %d: %llux%llu", 
 		   text_modes[0].mode, text_modes[0].cols, text_modes[0].rows);
 
         // Print other text mode infos
         cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
         for (UINT32 i = 1; i < menu_len; i++) 
-            printf_c16(u"\r\nMode %d: %llux%llu", 
+            printf(u"\r\nMode %d: %llux%llu", 
 		       text_modes[i].mode, text_modes[i].cols, text_modes[i].rows);
 
         // Get input from user
@@ -159,18 +159,18 @@ EFI_STATUS set_text_mode(void) {
                 case SCANCODE_UP_ARROW:
                     if (current_row == menu_top && mode_index > 0) {
                         // Scroll menu up by decrementing all modes by 1
-                        printf_c16(u"                    \r");  // Blank out mode text first
+                        printf(u"                    \r");  // Blank out mode text first
 
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
                         mode_index--;
-                        printf_c16(u"Mode %d: %dx%d", 
+                        printf(u"Mode %d: %dx%d", 
                                    text_modes[mode_index].mode, 
 				   text_modes[mode_index].cols, text_modes[mode_index].rows);
 
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
                         UINTN temp_mode = mode_index + 1;
                         for (UINT32 i = 0; i < menu_len; i++, temp_mode++) {
-                            printf_c16(u"\r\n                    \r"  // Blank out mode text first
+                            printf(u"\r\n                    \r"  // Blank out mode text first
                                        u"Mode %d: %dx%d\r", 
                                        text_modes[temp_mode].mode, 
 				       text_modes[temp_mode].cols, text_modes[temp_mode].rows);
@@ -181,7 +181,7 @@ EFI_STATUS set_text_mode(void) {
 
                     } else if (current_row-1 >= menu_top) {
                         // De-highlight current row, move up 1 row, highlight new row
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                    u"Mode %d: %dx%d\r", 
                                    text_modes[mode_index].mode, 
 			           text_modes[mode_index].cols, text_modes[mode_index].rows);
@@ -190,7 +190,7 @@ EFI_STATUS set_text_mode(void) {
                         current_row--;
                         cout->SetCursorPosition(cout, 0, current_row);
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                    u"Mode %d: %dx%d\r", 
 				   text_modes[mode_index].mode, 
 				   text_modes[mode_index].cols, text_modes[mode_index].rows);
@@ -208,7 +208,7 @@ EFI_STATUS set_text_mode(void) {
                         // Print modes up until the last menu row
                         cout->SetCursorPosition(cout, 0, menu_top);
                         for (UINT32 i = 0; i < menu_len; i++, mode_index++) {
-                            printf_c16(u"                    \r"    // Blank out mode text first
+                            printf(u"                    \r"    // Blank out mode text first
                                        u"Mode %d: %dx%d\r\n", 
 				       text_modes[mode_index].mode, 
 				       text_modes[mode_index].cols, text_modes[mode_index].rows);
@@ -216,14 +216,14 @@ EFI_STATUS set_text_mode(void) {
 
                         // Highlight last row
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                    u"Mode %d: %dx%d\r", 
 				   text_modes[mode_index].mode, 
 				   text_modes[mode_index].cols, text_modes[mode_index].rows);
 
                     } else if (current_row+1 <= menu_bottom) {
                         // De-highlight current row, move down 1 row, highlight new row
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                    u"Mode %d: %dx%d\r\n", 
 				   text_modes[mode_index].mode, 
 				   text_modes[mode_index].cols, text_modes[mode_index].rows);
@@ -231,7 +231,7 @@ EFI_STATUS set_text_mode(void) {
                         mode_index++;
                         current_row++;
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                    u"Mode %d: %dx%d\r", 
 				   text_modes[mode_index].mode, 
 				   text_modes[mode_index].cols, text_modes[mode_index].rows);
@@ -296,7 +296,7 @@ EFI_STATUS set_graphics_mode(void) {
         cout->ClearScreen(cout);
 
         // Get current GOP mode information
-        printf_c16(u"Graphics mode information:\r\n");
+        printf(u"Graphics mode information:\r\n");
         status = gop->QueryMode(gop, 
                                 gop->Mode->Mode, 
                                 &mode_info_size, 
@@ -307,7 +307,7 @@ EFI_STATUS set_graphics_mode(void) {
             return status;
         }
 
-        printf_c16(u"Max Mode: %d\r\n"
+        printf(u"Max Mode: %d\r\n"
                u"Current Mode: %d\r\n"
                u"WidthxHeight: %ux%u\r\n"
                u"Framebuffer address: %x\r\n"
@@ -330,7 +330,7 @@ EFI_STATUS set_graphics_mode(void) {
 
         // Print keybinds at bottom of screen
         cout->SetCursorPosition(cout, 0, menu_bottom-3);
-        printf_c16(u"Up/Down Arrow = Move Cursor\r\n"
+        printf(u"Up/Down Arrow = Move Cursor\r\n"
                u"Enter = Select\r\n"
                u"Escape = Go Back");
 
@@ -355,12 +355,12 @@ EFI_STATUS set_graphics_mode(void) {
 
         // Highlight top menu row to start off
         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-        printf_c16(u"Mode %d: %dx%d", 0, gop_modes[0].width, gop_modes[0].height);
+        printf(u"Mode %d: %dx%d", 0, gop_modes[0].width, gop_modes[0].height);
 
         // Print other text mode infos
         cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
         for (UINT32 i = 1; i < menu_len + 1; i++) 
-            printf_c16(u"\r\nMode %d: %dx%d", i, gop_modes[i].width, gop_modes[i].height);
+            printf(u"\r\nMode %d: %dx%d", i, gop_modes[i].width, gop_modes[i].height);
 
         // Get input from user 
         cout->SetCursorPosition(cout, 0, menu_top);
@@ -375,17 +375,17 @@ EFI_STATUS set_graphics_mode(void) {
                 case SCANCODE_UP_ARROW:
                     if (current_row == menu_top && mode_index > 0) {
                         // Scroll menu up by decrementing all modes by 1
-                        printf_c16(u"                    \r");  // Blank out mode text first
+                        printf(u"                    \r");  // Blank out mode text first
 
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
                         mode_index--;
-                        printf_c16(u"Mode %d: %dx%d", 
+                        printf(u"Mode %d: %dx%d", 
                                mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
 
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
                         UINTN temp_mode = mode_index + 1;
                         for (UINT32 i = 0; i < menu_len; i++, temp_mode++) {
-                            printf_c16(u"\r\n                    \r"  // Blank out mode text first
+                            printf(u"\r\n                    \r"  // Blank out mode text first
                                    u"Mode %d: %dx%d\r", 
                                    temp_mode, gop_modes[temp_mode].width, gop_modes[temp_mode].height);
                         }
@@ -395,7 +395,7 @@ EFI_STATUS set_graphics_mode(void) {
 
                     } else if (current_row-1 >= menu_top) {
                         // De-highlight current row, move up 1 row, highlight new row
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                u"Mode %d: %dx%d\r", 
                                mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
 
@@ -403,7 +403,7 @@ EFI_STATUS set_graphics_mode(void) {
                         current_row--;
                         cout->SetCursorPosition(cout, 0, current_row);
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                u"Mode %d: %dx%d\r", 
                                mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
                     }
@@ -423,27 +423,27 @@ EFI_STATUS set_graphics_mode(void) {
 
                         // Print modes up until the last menu row
                         for (UINT32 i = 0; i < menu_len; i++, mode_index++) {
-                            printf_c16(u"                    \r"    // Blank out mode text first
+                            printf(u"                    \r"    // Blank out mode text first
                                    u"Mode %d: %dx%d\r\n", 
                                    mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
                         }
 
                         // Highlight last row
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                u"Mode %d: %dx%d\r", 
                                mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
 
                     } else if (current_row+1 <= menu_bottom) {
                         // De-highlight current row, move down 1 row, highlight new row
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                u"Mode %d: %dx%d\r\n", 
                                mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
 
                         mode_index++;
                         current_row++;
                         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                        printf_c16(u"                    \r"    // Blank out mode text first
+                        printf(u"                    \r"    // Blank out mode text first
                                u"Mode %d: %dx%d\r", 
                                mode_index, gop_modes[mode_index].width, gop_modes[mode_index].height);
                     }
@@ -566,7 +566,7 @@ EFI_STATUS test_mouse(void) {
         spp[i]->Reset(spp[i], TRUE);
 
         // Print initial SPP mode info
-        printf_c16(u"SPP %u; Resolution X: %u, Y: %u, Z: %u, LButton: %u, RButton: %u\r\n",
+        printf(u"SPP %u; Resolution X: %u, Y: %u, Z: %u, LButton: %u, RButton: %u\r\n",
                i,
                spp[i]->Mode->ResolutionX, 
                spp[i]->Mode->ResolutionY,
@@ -597,7 +597,7 @@ EFI_STATUS test_mouse(void) {
         goto after_app;
     }
 
-    printf_c16(u"\r\n");    // Separate SPP and APP info visually
+    printf(u"\r\n");    // Separate SPP and APP info visually
 
     // Open all APP protocols for each handle
     for (UINTN i = 0; i < app_handles; i++) {
@@ -617,7 +617,7 @@ EFI_STATUS test_mouse(void) {
         app[i]->Reset(app[i], TRUE);
 
         // Print initial APP mode info
-        printf_c16(u"APP %u; Min X: %u, Y: %u, Z: %u, Max X: %u, Y: %u, Z: %u, Attributes: %b\r\n",
+        printf(u"APP %u; Min X: %u, Y: %u, Z: %u, Max X: %u, Y: %u, Z: %u, Attributes: %b\r\n",
                i,
                app[i]->Mode->AbsoluteMinX, 
                app[i]->Mode->AbsoluteMinY,
@@ -653,7 +653,7 @@ EFI_STATUS test_mouse(void) {
     cursor_y = (yres / 2) - (cursor_size / 2);
 
     // Print initial mouse state & draw initial cursor
-    printf_c16(u"\r\nMouse Xpos: %d, Ypos: %d, Xmm: %d, Ymm: %d, LB: %u, RB: %u\r",
+    printf(u"\r\nMouse Xpos: %d, Ypos: %d, Xmm: %d, Ymm: %d, LB: %u, RB: %u\r",
            cursor_x, cursor_y, 0, 0, 0);
 
     // Draw mouse cursor, and also save underlying FB data first
@@ -703,8 +703,8 @@ EFI_STATUS test_mouse(void) {
             double ymm_float = (double)state.RelativeMovementY / (double)active_spp->Mode->ResolutionY;
 
             // Erase text first before reprinting
-            printf_c16(u"                                                                      \r");
-            printf_c16(u"Mouse Xpos: %d, Ypos: %d, Xmm: %.4f, Ymm: %.4f, LB: %b, RB: %b\r",
+            printf(u"                                                                      \r");
+            printf(u"Mouse Xpos: %d, Ypos: %d, Xmm: %.4f, Ymm: %.4f, LB: %b, RB: %b\r",
                   cursor_x, cursor_y, xmm_float, ymm_float, state.LeftButton, state.RightButton);
 
             // Draw cursor: Get pixel amount to move per mm
@@ -750,8 +750,8 @@ EFI_STATUS test_mouse(void) {
 
             // Print state values
             // Erase text first before reprinting
-            printf_c16(u"                                                                      \r");
-            printf_c16(u"Ptr Xpos: %u, Ypos: %u, Zpos: %u, Buttons: %b\r",
+            printf(u"                                                                      \r");
+            printf(u"Ptr Xpos: %u, Ypos: %u, Zpos: %u, Buttons: %b\r",
                   state.CurrentX, state.CurrentY, state.CurrentZ,
                   state.ActiveButtons);
 
@@ -824,10 +824,10 @@ EFI_STATUS test_network(void) {
     EFI_SIMPLE_NETWORK_PROTOCOL* netProtocol;
     EFI_STATUS status = bs->LocateProtocol(&netGuid, NULL, (VOID**)&netProtocol);
     if(EFI_ERROR(status)) {
-        printf_c16(u"ERROR: Network protocol(s) not found.\r\n");
+        printf(u"ERROR: Network protocol(s) not found.\r\n");
     }
     else {
-        printf_c16(u"Network protocol(s) found.\r\n");
+        printf(u"Network protocol(s) found.\r\n");
     }
     get_key();
     return status;
@@ -851,7 +851,7 @@ VOID EFIAPI print_datetime(__attribute__((unused)) IN EFI_EVENT event, IN VOID *
     cout->SetCursorPosition(cout, context.cols-20, context.rows-1);
 
     // Print current date/time
-    printf_c16(u"%u-%c%u-%c%u %c%u:%c%u:%c%u",
+    printf(u"%u-%c%u-%c%u %c%u:%c%u:%c%u",
            time.Year, 
            time.Month  < 10 ? u'0' : u'\0', time.Month,
            time.Day    < 10 ? u'0' : u'\0', time.Day,
@@ -885,7 +885,7 @@ EFI_STATUS read_esp_files(void) {
     INT32 csr_row = 1;
     while (true) {
         cout->ClearScreen(cout);
-        printf_c16(u"%s:\r\n", current_directory);
+        printf(u"%s:\r\n", current_directory);
 
         INT32 num_entries = 0;
         EFI_FILE_INFO file_info;
@@ -902,7 +902,7 @@ EFI_STATUS read_esp_files(void) {
                 cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
             }
 
-            printf_c16(u"%s %s\r\n", 
+            printf(u"%s %s\r\n", 
                    (file_info.Attribute & EFI_FILE_DIRECTORY) ? u"[DIR] " : u"[FILE]",
                    file_info.FileName);
 
@@ -1022,7 +1022,7 @@ EFI_STATUS read_esp_files(void) {
                     }
 
                     // Print buffer contents
-                    printf_c16(u"\r\nFile Contents:\r\n");
+                    printf(u"\r\nFile Contents:\r\n");
 
                     char *pos = (char *)buffer;
                     for (UINTN bytes = buf_size; bytes > 0; bytes--) {
@@ -1031,15 +1031,15 @@ EFI_STATUS read_esp_files(void) {
                         str[1] = u'\0';
                         if (*pos == '\n') {
                             // Convert LF newline to CRLF
-                            printf_c16(u"\r\n");
+                            printf(u"\r\n");
                         } else {
-                            printf_c16(u"%s", str);
+                            printf(u"%s", str);
                         }
 
                         pos++;
                     }
 
-                    printf_c16(u"\r\n\r\nPress any key to continue...\r\n");
+                    printf(u"\r\n\r\nPress any key to continue...\r\n");
                     get_key();
 
                     // Free memory for file when done
@@ -1055,29 +1055,6 @@ EFI_STATUS read_esp_files(void) {
     done:
     if (dirp) dirp->Close(dirp);    // Cleanup directory pointer
     return status;
-}
-
-// ======================================================================
-// Pause and clear the screen if printing the next rows_needed rows would
-//   scroll text off the top of the screen. For multi-line output entries
-//   e.g. long device paths, check before printing instead of after.
-// ======================================================================
-void pause_if_rows_needed(UINTN rows_needed) {
-    // Leave 1 row for the "Press any key" line itself
-    if (cout->Mode->CursorRow > 0 && 
-        cout->Mode->CursorRow + rows_needed >= (UINTN)text_rows-1) {
-        printf_c16(u"Press any key to continue...\r\n");
-        get_key();
-        cout->ClearScreen(cout);
-    }
-}
-
-// ======================================================================
-// Rows needed to print a string of len characters, including line wrapping
-// ======================================================================
-UINTN rows_for_text(UINTN len) {
-    if (text_cols <= 0) return 1;
-    return len == 0 ? 1 : (len + text_cols-1) / text_cols;
 }
 
 // ======================================================================
@@ -1135,14 +1112,14 @@ EFI_STATUS print_block_io_partitions(void) {
         UINTN dp_len = 24 + (dp_text ? strlen_c16(dp_text) : 16);
         pause_if_rows_needed(rows_for_text(dp_len) + 5);
 
-        printf_c16(u"Handle %u%s: %s\r\n", 
+        printf(u"Handle %u%s: %s\r\n", 
                    i,
                    handle_buffer[i] == disk_image_handle ? u" (Disk Image)" : u"",
                    dp_text ? dp_text : u"<No Device Path>");
         if (dp_text) bs->FreePool(dp_text);
 
         // Print Block IO Media Info for this Disk/partition
-        printf_c16(u"MdaID: %u, Rmv: %s, Pr: %s, LglPrt: %s, RdOnly: %s, Wrt$: %s\r\n"
+        printf(u"MdaID: %u, Rmv: %s, Pr: %s, LglPrt: %s, RdOnly: %s, Wrt$: %s\r\n"
                u"BlkSz: %u, IoAln: %u, LstBlk: %u, LwLBA: %u, LglBlkPerPhys: %u\r\n"
                u"OptTrnLenGran: %u\r\n",
                biop->Media->MediaId,
@@ -1160,7 +1137,7 @@ EFI_STATUS print_block_io_partitions(void) {
                biop->Media->OptimalTransferLengthGranularity);
 
         // Print type of partition e.g. ESP or Data or Other
-        if (!biop->Media->LogicalPartition) printf_c16(u"<Entire Disk>\r\n");
+        if (!biop->Media->LogicalPartition) printf(u"<Entire Disk>\r\n");
         else {
             // Get partition info protocol for this partition
             EFI_GUID pi_guid = EFI_PARTITION_INFO_PROTOCOL_GUID;
@@ -1175,28 +1152,28 @@ EFI_STATUS print_block_io_partitions(void) {
             if (EFI_ERROR(status)) {
                 error(status, u"Could not Open Partition Info protocol on handle %u.\r\n", i);
             } else {
-                if      (pip->Type == PARTITION_TYPE_OTHER) printf_c16(u"<Other Type>\r\n");
-                else if (pip->Type == PARTITION_TYPE_MBR)   printf_c16(u"<MBR>\r\n");
+                if      (pip->Type == PARTITION_TYPE_OTHER) printf(u"<Other Type>\r\n");
+                else if (pip->Type == PARTITION_TYPE_MBR)   printf(u"<MBR>\r\n");
                 else if (pip->Type == PARTITION_TYPE_GPT) {
-                    if (pip->System == 1) printf_c16(u"<EFI System Partition>\r\n");
+                    if (pip->System == 1) printf(u"<EFI System Partition>\r\n");
                     else {
                         // Compare Gpt.PartitionTypeGUID with known values
                         EFI_GUID data_guid = BASIC_DATA_GUID;
                         if (!memcmp(&pip->Info.Gpt.PartitionTypeGUID, &data_guid, sizeof(EFI_GUID))) 
-                            printf_c16(u"<Basic Data>\r\n");
+                            printf(u"<Basic Data>\r\n");
                         else
-                            printf_c16(u"<Other GPT Type>\r\n");
+                            printf(u"<Other GPT Type>\r\n");
                     }
                 }
             }
         }
 
-        printf_c16(u"\r\n");    // Separate each block of text visually 
+        printf(u"\r\n");    // Separate each block of text visually 
     }
 
     bs->FreePool(handle_buffer);
 
-    printf_c16(u"Press any key to go back..\r\n");
+    printf(u"Press any key to go back..\r\n");
     get_key();
     return EFI_SUCCESS;
 }
@@ -1431,7 +1408,7 @@ EFI_STATUS load_kernel(void) {
 
     // Load Kernel binary depending on format (initial header bytes)
     UINT8 *hdr = disk_buffer;
-    printf_c16(u"Header bytes: [%hhx][%hhx][%hhx][%hhx]\r\n", 
+    printf(u"Header bytes: [%hhx][%hhx][%hhx][%hhx]\r\n", 
            hdr[0], hdr[1], hdr[2], hdr[3]);
 
     EFI_PHYSICAL_ADDRESS kernel_buffer = 0;
@@ -1442,19 +1419,19 @@ EFI_STATUS load_kernel(void) {
     //   with a cast to (void **)
     Entry_Point entry_point = NULL;
 
-    printf_c16(u"File Format: ");
+    printf(u"File Format: ");
     if (!memcmp(hdr, (UINT8[4]){0x7F, 'E', 'L', 'F'}, 4)) {
-        printf_c16(u"ELF\r\n");
+        printf(u"ELF\r\n");
         print_elf_info(disk_buffer); // Print ELF header and loadable program header information
         *(void **)&entry_point = load_elf(disk_buffer, &kernel_buffer, &kernel_size);   
 
     } else if (!memcmp(hdr, (UINT8[2]){'M', 'Z'}, 2)) {
-        printf_c16(u"PE\r\n");
+        printf(u"PE\r\n");
         print_pe_info(disk_buffer); // Print PE header and loadable section header information
         *(void **)&entry_point = load_pe(disk_buffer, &kernel_buffer, &kernel_size); 
 
     } else {
-        printf_c16(u"No format found, assuming flat binary file\r\n");
+        printf(u"No format found, assuming flat binary file\r\n");
         // Flat binary executable code assumed to start at the beginning of the loaded buffer
         *(void **)&entry_point = disk_buffer;   
         kernel_buffer = (EFI_PHYSICAL_ADDRESS)disk_buffer;
@@ -1466,7 +1443,7 @@ EFI_STATUS load_kernel(void) {
     Entry_Point higher_entry_point = (Entry_Point)(KERNEL_START_ADDRESS + entry_offset);
 
     // Print info for loaded kernel 
-    printf_c16(u"\r\nOriginal Kernel address: %llx, size: %u, entry point: %llx\r\n"
+    printf(u"\r\nOriginal Kernel address: %llx, size: %u, entry point: %llx\r\n"
            u"Higher address entry point: %llx\r\n",
             kernel_buffer, kernel_size, (UINTN)entry_point, higher_entry_point);
 
@@ -1477,7 +1454,7 @@ EFI_STATUS load_kernel(void) {
     }
 
     if (!autoload_kernel) {
-        printf_c16(u"\r\nPress ESC to abort, or another key to load kernel...\r\n");
+        printf(u"\r\nPress ESC to abort, or another key to load kernel...\r\n");
         EFI_INPUT_KEY key = get_key();
         if (key.ScanCode == SCANCODE_ESC)
             goto cleanup;
@@ -1676,7 +1653,7 @@ EFI_STATUS print_memory_map(void) {
     get_memory_map(&mmap);
 
     // Print memory map descriptor values
-    printf_c16(u"Memory map: Size %u, Descriptor size: %u, # of descriptors: %u, key: %x\r\n",
+    printf(u"Memory map: Size %u, Descriptor size: %u, # of descriptors: %u, key: %x\r\n",
             mmap.size, mmap.desc_size, mmap.size / mmap.desc_size, mmap.key);
 
     UINTN usable_bytes = 0; // "Usable" memory for an OS or similar, not firmware/device reserved
@@ -1684,7 +1661,7 @@ EFI_STATUS print_memory_map(void) {
         EFI_MEMORY_DESCRIPTOR *desc = 
             (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)mmap.map + (i * mmap.desc_size));
 
-        printf_c16(u"%u: Typ: %u, Phy: %x, Vrt: %x, Pgs: %u, Att: %x\r\n",
+        printf(u"%u: Typ: %u, Phy: %x, Vrt: %x, Pgs: %u, Att: %x\r\n",
                 i,
                 desc->Type, 
                 desc->PhysicalStart, 
@@ -1704,20 +1681,16 @@ EFI_STATUS print_memory_map(void) {
         }
 
         // Pause if reached bottom of screen
-        if (cout->Mode->CursorRow >= text_rows-2) {
-            printf_c16(u"Press any key to continue...\r\n");
-            get_key();
-            cout->ClearScreen(cout);
-        }
+        pause_if_rows_needed(1);
     }
 
-    printf_c16(u"\r\nUsable memory: %u / %u MiB / %u GiB\r\n",
+    printf(u"\r\nUsable memory: %u / %u MiB / %u GiB\r\n",
             usable_bytes, usable_bytes / (1024 * 1024), usable_bytes / (1024 * 1024 * 1024));
 
     // Free allocated buffer for memory map
     bs->FreePool(mmap.map);
 
-    printf_c16(u"\r\nPress any key to go back...\r\n");
+    printf(u"\r\nPress any key to go back...\r\n");
     get_key();
     return EFI_SUCCESS;
 }
@@ -1731,7 +1704,7 @@ EFI_STATUS print_config_tables(void) {
     // Close Timer Event for cleanup
     bs->CloseEvent(timer_event);
 
-    printf_c16(u"Configuration Table GUIDs:\r\n");
+    printf(u"Configuration Table GUIDs:\r\n");
     for (UINTN i = 0; i < st->NumberOfTableEntries; i++) {
         EFI_GUID guid = st->ConfigurationTable[i].VendorGuid;
         print_guid(guid);
@@ -1745,18 +1718,14 @@ EFI_STATUS print_config_tables(void) {
                 break;
             }
         }
-        printf_c16(u"(%s)\r\n\r\n", 
+        printf(u"(%s)\r\n\r\n", 
                found ? config_table_guids_and_strings[j].string : u"Unknown GUID Value");
 
         // Pause at bottom of screen
-        if (cout->Mode->CursorRow >= text_rows-2) {
-            printf_c16(u"Press any key to continue...\r\n");
-            get_key();
-            cout->ClearScreen(cout);
-        }
+        pause_if_rows_needed(1);
     }
 
-    printf_c16(u"\r\nPress any key to go back...\r\n");
+    printf(u"\r\nPress any key to go back...\r\n");
     get_key();
     return EFI_SUCCESS;
 }
@@ -1775,14 +1744,14 @@ EFI_STATUS print_acpi_tables(void) {
     VOID *rsdp_ptr = get_config_table_by_guid(acpi_guid);
     bool acpi_20 = false;
     if (rsdp_ptr) {
-        printf_c16(u"ACPI 2.0 Table found at %#x\r\n", rsdp_ptr);
+        printf(u"ACPI 2.0 Table found at %#x\r\n", rsdp_ptr);
         acpi_20 = true;
     } else {
         // Check for ACPI 1.0 table as fallback
         acpi_guid = (EFI_GUID)ACPI_TABLE_GUID;
         rsdp_ptr = get_config_table_by_guid(acpi_guid);
         if (rsdp_ptr) {
-            printf_c16(u"ACPI 1.0 Table found at %#x\r\n", rsdp_ptr);
+            printf(u"ACPI 1.0 Table found at %#x\r\n", rsdp_ptr);
         } else {
             error(0, u"Could not find ACPI configuration table\r\n");
             return 1;
@@ -1791,7 +1760,7 @@ EFI_STATUS print_acpi_tables(void) {
 
     // Print RSDP
     UINT8 *rsdp = rsdp_ptr;
-    printf_c16(u"RSDP:\r\n"
+    printf(u"RSDP:\r\n"
            u"Signature: %.8hhs\r\n"
            u"Checksum: %hhu\r\n"
            u"OEMID: %.6hhs\r\n"
@@ -1804,7 +1773,7 @@ EFI_STATUS print_acpi_tables(void) {
            *(UINT32 *)&rsdp[16]);
 
     if (acpi_20) {
-        printf_c16(u"Length: %u\r\n"
+        printf(u"Length: %u\r\n"
                u"XSDT Address: %x\r\n"
                u"Extended Checksum: %hhu\r\n",
                *(UINT32 *)&rsdp[20],
@@ -1812,7 +1781,7 @@ EFI_STATUS print_acpi_tables(void) {
                rsdp[32]);
     } 
 
-    printf_c16(u"\r\nPress any key to print RSDT/XSDT...\r\n");
+    printf(u"\r\nPress any key to print RSDT/XSDT...\r\n");
     get_key();
 
     // Uncomment this line to use RSDT instead of XSDT
@@ -1826,24 +1795,20 @@ EFI_STATUS print_acpi_tables(void) {
         print_acpi_table_header(*header);
 
         // Print XSDT entry signatures
-        printf_c16(u"\r\nPress any key to print entries...\r\n");
+        printf(u"\r\nPress any key to print entries...\r\n");
         get_key();
 
         cout->ClearScreen(cout);
-        printf_c16(u"Entries:\r\n");
+        printf(u"Entries:\r\n");
         UINT64 *entry = (UINT64 *)((UINT8 *)header + sizeof *header); 
         for (UINTN i = 0; i < (header->length - sizeof *header) / 8; i++) {
             ACPI_TABLE_HEADER table_header = *(ACPI_TABLE_HEADER *)entry[i];
-            printf_c16(u"%.4hhs\r\n", &table_header.signature[0]);
+            printf(u"%.4hhs\r\n", &table_header.signature[0]);
 
-            if (cout->Mode->CursorRow >= text_rows-2) {
-                printf_c16(u"Press any key to continue...\r\n");
-                get_key();
-                cout->ClearScreen(cout);
-            }
+            pause_if_rows_needed(1);
         }
 
-        printf_c16(u"\r\nPress any key to print next table...\r\n");
+        printf(u"\r\nPress any key to print next table...\r\n");
         get_key();
 
         // Loop and print each ACPI table
@@ -1856,7 +1821,7 @@ EFI_STATUS print_acpi_tables(void) {
 
             // TODO: Print specific table info ?
 
-            printf_c16(u"\r\nPress any key to print next table...\r\n");
+            printf(u"\r\nPress any key to print next table...\r\n");
             get_key();
         }
 
@@ -1870,24 +1835,20 @@ EFI_STATUS print_acpi_tables(void) {
         print_acpi_table_header(*header);
 
         // Print RSDT entry signatures
-        printf_c16(u"\r\nPress any key to print entries...\r\n");
+        printf(u"\r\nPress any key to print entries...\r\n");
         get_key();
 
         cout->ClearScreen(cout);
-        printf_c16(u"Entries:\r\n");
+        printf(u"Entries:\r\n");
         UINT32 *entry = (UINT32 *)((UINT8 *)header + sizeof *header); 
         for (UINTN i = 0; i < (header->length - sizeof *header) / 4; i++) {
             ACPI_TABLE_HEADER table_header = *(ACPI_TABLE_HEADER *)(UINTN)entry[i];
-            printf_c16(u"%.4hhs\r\n", &table_header.signature[0]);
+            printf(u"%.4hhs\r\n", &table_header.signature[0]);
 
-            if (cout->Mode->CursorRow >= text_rows-2) {
-                printf_c16(u"Press any key to continue...\r\n");
-                get_key();
-                cout->ClearScreen(cout);
-            }
+            pause_if_rows_needed(1);
         }
 
-        printf_c16(u"\r\nPress any key to print next table...\r\n");
+        printf(u"\r\nPress any key to print next table...\r\n");
         get_key();
 
         // Loop and print each ACPI table
@@ -1900,12 +1861,12 @@ EFI_STATUS print_acpi_tables(void) {
 
             // TODO: Print specific table info ?
 
-            printf_c16(u"\r\nPress any key to print next table...\r\n");
+            printf(u"\r\nPress any key to print next table...\r\n");
             get_key();
         }
     }
 
-    printf_c16(u"\r\nPress any key to go back...\r\n");
+    printf(u"\r\nPress any key to go back...\r\n");
     get_key();
     return EFI_SUCCESS;
 }
@@ -1956,21 +1917,17 @@ EFI_STATUS print_efi_global_variables(void) {
         }
 
         // Print variable name
-        printf_c16(u"%.*s\r\n", var_name_size, var_name_buf);
+        printf(u"%.*s\r\n", var_name_size, var_name_buf);
 
         // Pause at bottom of screen
-        if (cout->Mode->CursorRow >= text_rows-2) {
-            printf_c16(u"Press any key to continue...\r\n");
-            get_key();
-            cout->ClearScreen(cout);
-        }
+        pause_if_rows_needed(1);
         status = rs->GetNextVariableName(&var_name_size, var_name_buf, &vendor_guid);
     }
 
     // Free buffer when done
     bs->FreePool(var_name_buf);
 
-    printf_c16(u"\r\nPress any key to go back...\r\n");
+    printf(u"\r\nPress any key to go back...\r\n");
     get_key();
     return EFI_SUCCESS;
 }
@@ -2034,7 +1991,7 @@ EFI_STATUS change_boot_variables(void) {
 
             // Print variable name and their value(s)
             if (!memcmp(var_name_buf, u"Boot", 8)) {
-                printf_c16(u"\r\n%.*s: ", var_name_size, var_name_buf);
+                printf(u"\r\n%.*s: ", var_name_size, var_name_buf);
 
                 // Get variable value
                 UINT32 attributes = 0;
@@ -2062,16 +2019,16 @@ EFI_STATUS change_boot_variables(void) {
                     UINT16 *p = data;
 
                     for (UINTN i = 0; i < data_size / 2; i++)
-                        printf_c16(u"%#.4x,", *p++);   
+                        printf(u"%#.4x,", *p++);   
 
-                    printf_c16(u"\r\n");
+                    printf(u"\r\n");
                     goto next;
                 }
 
                 if (!memcmp(var_name_buf, u"BootOptionSupport", 34)) {
                     // Single UINT32 value
                     UINT32 *p = data;
-                    printf_c16(u"%#.8x\r\n", *p);  
+                    printf(u"%#.8x\r\n", *p);  
                     goto next;
                 }
 
@@ -2080,7 +2037,7 @@ EFI_STATUS change_boot_variables(void) {
 
                     // Single UINT16 value
                     UINT16 *p = data;
-                    printf_c16(u"%#.4hx\r\n", *p); 
+                    printf(u"%#.4hx\r\n", *p); 
                     goto next;
                 }
 
@@ -2088,7 +2045,7 @@ EFI_STATUS change_boot_variables(void) {
                     // Boot#### load option: Name size = 8 CHAR16 chars * 2 bytes + CHAR16 null bytes
                     EFI_LOAD_OPTION *load_option = (EFI_LOAD_OPTION *)data;
                     CHAR16 *description = (CHAR16 *)((UINT8 *)data + sizeof(UINT32) + sizeof(UINT16));
-                    printf_c16(u"%s\r\n", description);    
+                    printf(u"%s\r\n", description);    
 
                     CHAR16 *p = description;
                     UINTN strlen =  0;
@@ -2101,38 +2058,34 @@ EFI_STATUS change_boot_variables(void) {
                     CHAR16 *device_path_text = 
                         dpttp->ConvertDevicePathToText(file_path_list, FALSE, FALSE);
 
-                    printf_c16(u"Device Path: %s\r\n", device_path_text ? device_path_text : u"(null)");
+                    printf(u"Device Path: %s\r\n", device_path_text ? device_path_text : u"(null)");
 
                     UINT8 *optional_data = (UINT8 *)file_path_list + load_option->FilePathListLength;
                     UINTN optional_data_size = data_size - (optional_data - (UINT8 *)data);
                     if (optional_data_size > 0) {
-                        printf_c16(u"Optional Data: 0x");
+                        printf(u"Optional Data: 0x");
                         for (UINTN i = 0; i < optional_data_size; i++)
-                            printf_c16(u"%.2hhx", optional_data[i]);
+                            printf(u"%.2hhx", optional_data[i]);
 
-                        printf_c16(u"\r\n"); 
+                        printf(u"\r\n"); 
                     }
                     
                     goto next; 
                 }
 
-                printf_c16(u"\r\n");  // Unhandled Boot* variable, go on with space before next one
+                printf(u"\r\n");  // Unhandled Boot* variable, go on with space before next one
 
                 next:
                 bs->FreePool(data);
             }
 
             // Pause at bottom of screen
-            if (cout->Mode->CursorRow >= text_rows-2) {
-                printf_c16(u"Press any key to continue...\r\n");
-                get_key();
-                cout->ClearScreen(cout);
-            }
+            pause_if_rows_needed(1);
             status = rs->GetNextVariableName(&var_name_size, var_name_buf, &vendor_guid);
         }
 
         // Allow user to change values
-        printf_c16(u"Press '1' to change BootOrder, '2' to change BootNext, or other to go back...");
+        printf(u"Press '1' to change BootOrder, '2' to change BootNext, or other to go back...");
         EFI_INPUT_KEY key = get_key();
         if (key.UnicodeChar == u'1') {
             // Change BootOrder - set new array of UINT16 values
@@ -2141,7 +2094,7 @@ EFI_STATUS change_boot_variables(void) {
             UINTN new_option = 0;
             UINT16 num_options = 0;
             for (UINTN i = 0; i < MAX_BOOT_OPTIONS; i++) {
-                printf_c16(u"\r\nBoot Option %u (0000-FFFF): ", i+1);
+                printf(u"\r\nBoot Option %u (0000-FFFF): ", i+1);
                 if (!get_num(&new_option, 16)) break;    // Stop processing
                 option_array[num_options++] = new_option; 
             }
@@ -2157,7 +2110,7 @@ EFI_STATUS change_boot_variables(void) {
 
         } else if (key.UnicodeChar == u'2') {
             // Change BootNext value - set new UINT16
-            printf_c16(u"\r\nBootNext value (0000-FFFF): ");
+            printf(u"\r\nBootNext value (0000-FFFF): ");
             UINTN value = 0;
             if (get_num(&value, 16)) {
                 EFI_GUID guid = EFI_GLOBAL_VARIABLE_GUID;
@@ -2191,7 +2144,7 @@ EFI_STATUS install_to_disk(void) {
     EFI_STATUS status = EFI_SUCCESS;
 
     CHAR16 *path = u"\\EFI\\BOOT\\INSTALL.DAT";
-    printf_c16(u"\r\nInstall to disk by writing file '%s' (Y/N)?  ", path);
+    printf(u"\r\nInstall to disk by writing file '%s' (Y/N)?  ", path);
 
     bool yes = false, no = false;
     EFI_INPUT_KEY key = get_key();
@@ -2199,10 +2152,10 @@ EFI_STATUS install_to_disk(void) {
         yes = no = false;
         yes = (key.UnicodeChar == 'Y' || key.UnicodeChar == 'y');
         no  = (key.UnicodeChar == 'N' || key.UnicodeChar == 'n');
-        if (yes || no) printf_c16(u"\b%c", key.UnicodeChar);    // Overwrite character at same position
+        if (yes || no) printf(u"\b%c", key.UnicodeChar);    // Overwrite character at same position
         key = get_key();
     }
-    printf_c16(u"\r\n");
+    printf(u"\r\n");
 
     if (yes) {
         EFI_FILE_PROTOCOL *root = esp_root_dir();
@@ -2228,18 +2181,18 @@ EFI_STATUS install_to_disk(void) {
         UINTN fb_width = 0, fb_height = 0;
         UINT32 mode_num = 0;
         while (true) {
-            printf_c16(u"Desired Framebuffer Width (number, default = 1920)? ");
+            printf(u"Desired Framebuffer Width (number, default = 1920)? ");
             get_num(&fb_width, 10);
             if (fb_width == 0) fb_width = 1920;
 
-            printf_c16(u"\r\nFramebuffer Height (number, default = 1080)? ");
+            printf(u"\r\nFramebuffer Height (number, default = 1080)? ");
             get_num(&fb_height, 10);
             if (fb_height == 0) fb_height = 1080;
             
             if (!EFI_ERROR(check_gop_mode(&mode_num, fb_width, fb_height)))
                 break;
 
-            printf_c16(u"\r\nGOP Mode not found for WidthxHeight.\r\n");
+            printf(u"\r\nGOP Mode not found for WidthxHeight.\r\n");
         }
 
         // Write GOP mode & values to file
@@ -2258,7 +2211,7 @@ EFI_STATUS install_to_disk(void) {
             goto cleanup;
         }
 
-        printf_c16(u"\r\n\r\nFile '%s' written.\r\n"
+        printf(u"\r\n\r\nFile '%s' written.\r\n"
                u"Next boot will automatically load the kernel and not the main menu.\r\n"
                u"Press any key to go on...\r\n\r\n",
                path);
@@ -2328,7 +2281,7 @@ EFI_STATUS write_to_another_disk(void) {
     // Free file buffer when done
     bs->FreePool(file_buffer);
 
-    printf_c16(u"Disk image size: %llu/%llu MiB/%llu GiB\r\n\r\n",
+    printf(u"Disk image size: %llu/%llu MiB/%llu GiB\r\n\r\n",
            disk_image_size, 
            disk_image_size / (1024 * 1024), 
            disk_image_size / (1024 * 1024 * 1024));
@@ -2382,7 +2335,7 @@ EFI_STATUS write_to_another_disk(void) {
         UINTN dp_len = 18 + (dp_text ? strlen_c16(dp_text) : 16);
         pause_if_rows_needed(rows_for_text(dp_len) + 2);
 
-        printf_c16(u"[%u]%s %s\r\n", 
+        printf(u"[%u]%s %s\r\n", 
                    num_disks, 
                    handle_buffer[i] == disk_image_handle ? u" (Disk Image)" : u"",
                    dp_text ? dp_text : u"<No Device Path>");
@@ -2391,7 +2344,7 @@ EFI_STATUS write_to_another_disk(void) {
         // Get disk size in bytes, add 1 block for 0-based indexing fun
         UINTN size = (biop->Media->LastBlock+1) * biop->Media->BlockSize; 
 
-        printf_c16(u"Rmv: %s, Size: %llu/%llu MiB/%llu GiB\r\n\r\n",
+        printf(u"Rmv: %s, Size: %llu/%llu MiB/%llu GiB\r\n\r\n",
                biop->Media->RemovableMedia ? u"Yes" : u"No",
                size, size / (1024 * 1024), size / (1024 * 1024 * 1024));
     }
@@ -2405,10 +2358,10 @@ EFI_STATUS write_to_another_disk(void) {
     }
 
     // Take in a number from the user for the disk to write the disk image to
-    printf_c16(u"Input disk number to write to (0 to cancel) and press enter: ");
+    printf(u"Input disk number to write to (0 to cancel) and press enter: ");
     UINTN chosen_disk = 0;
     get_num(&chosen_disk, 10);
-    printf_c16(u"\r\n");
+    printf(u"\r\n");
 
     if (chosen_disk == 0) {
         bs->FreePool(disk_handles);
@@ -2459,7 +2412,7 @@ EFI_STATUS write_to_another_disk(void) {
     UINTN from_blocks = (disk_image_size + (from_block_size-1)) / from_block_size;
     UINTN to_blocks = (disk_image_size + (to_block_size-1)) / to_block_size;
 
-    printf_c16(u"From block size: %u, To block size: %u\r\n"
+    printf(u"From block size: %u, To block size: %u\r\n"
            u"From blocks: %u, To blocks: %u\r\n",
            from_block_size, to_block_size,
            from_blocks, to_blocks);
@@ -2473,7 +2426,7 @@ EFI_STATUS write_to_another_disk(void) {
     }
 
     // Read Blocks from disk image media to buffer
-    printf_c16(u"Reading %u blocks from disk image disk to buffer...\r\n", from_blocks);
+    printf(u"Reading %u blocks from disk image disk to buffer...\r\n", from_blocks);
     status = disk_image_bio->ReadBlocks(disk_image_bio,
                                         disk_image_bio->Media->MediaId,
                                         0,
@@ -2485,7 +2438,7 @@ EFI_STATUS write_to_another_disk(void) {
     }
 
     // Write Blocks from buffer to chosen media disk 
-    printf_c16(u"Writing %u blocks from buffer to chosen disk...\r\n", to_blocks);
+    printf(u"Writing %u blocks from buffer to chosen disk...\r\n", to_blocks);
     status = chosen_disk_bio->WriteBlocks(chosen_disk_bio,
                                           chosen_disk_bio->Media->MediaId,
                                           0,
@@ -2499,10 +2452,10 @@ EFI_STATUS write_to_another_disk(void) {
     // Cleanup
     bs->FreePool(image_buffer);
 
-    printf_c16(u"\r\nDisk Image written to chosen disk.\r\n"
+    printf(u"\r\nDisk Image written to chosen disk.\r\n"
            u"Reboot and choose new boot option when able.\r\n");
 
-    printf_c16(u"\r\nPress any key to go back...\r\n");
+    printf(u"\r\nPress any key to go back...\r\n");
     get_key();
     return EFI_SUCCESS;
 }
@@ -2622,7 +2575,7 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
 
         // Print keybinds at bottom of screen
         cout->SetCursorPosition(cout, 0, rows-3);
-        printf_c16(u"Up/Down Arrow = Move cursor\r\n"
+        printf(u"Up/Down Arrow = Move cursor\r\n"
                u"Enter = Select\r\n"
                u"Escape = Shutdown");
 
@@ -2630,12 +2583,12 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
         // Highlight first choice as initial choice
         cout->SetCursorPosition(cout, 0, 0);
         cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-        printf_c16(u"%s", menu_choices[0]);
+        printf(u"%s", menu_choices[0]);
 
         // Print rest of choices
         cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
         for (UINTN i = 1; i < ARRAY_SIZE(menu_choices); i++)
-            printf_c16(u"\r\n%s", menu_choices[i]);
+            printf(u"\r\n%s", menu_choices[i]);
 
         // Get cursor row boundaries
         INTN max_row = cout->Mode->CursorRow;
@@ -2653,7 +2606,7 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
                 case SCANCODE_DOWN_ARROW:
                     // De-highlight current row 
                     cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
-                    printf_c16(u"%s\r", menu_choices[current_row]);
+                    printf(u"%s\r", menu_choices[current_row]);
 
                     // Go up or down 1 row in range [0:max_row] (circular buffer)
                     current_row = (key.ScanCode == SCANCODE_UP_ARROW) 
@@ -2663,7 +2616,7 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
                     // Highlight new current row
                     cout->SetCursorPosition(cout, 0, current_row);
                     cout->SetAttribute(cout, EFI_TEXT_ATTR(HIGHLIGHT_FG_COLOR, HIGHLIGHT_BG_COLOR));
-                    printf_c16(u"%s\r", menu_choices[current_row]);
+                    printf(u"%s\r", menu_choices[current_row]);
 
                     // Reset colors
                     cout->SetAttribute(cout, EFI_TEXT_ATTR(DEFAULT_FG_COLOR, DEFAULT_BG_COLOR));
